@@ -24,7 +24,8 @@ if df is None:
     st.info("👈 Upload a file or tick 'Use sample data' to begin.")
     st.stop()
 
-con = duckdb.connect()
+# Block file and network access from AI-generated SQL
+con = duckdb.connect(config={"enable_external_access": False})
 con.register("data", df)
 schema = build_schema(df)
 columns = df.columns.tolist()

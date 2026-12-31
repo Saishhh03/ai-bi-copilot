@@ -19,8 +19,12 @@ def load_and_clean(file):
     df.columns = [re.sub(r"\W+", "_", str(c).strip().lower()).strip("_") for c in df.columns]
     df = df.drop_duplicates()
     for c in df.columns:
-        if "date" in c:
-            df[c] = pd.to_datetime(df[c], errors="coerce")
+        # match "date" as a whole word, so candidate_name or updated_by are left alone
+        if re.search(r"(^|_)date($|_)", c):
+            # keep whichever reading parses more values: DD/MM/YYYY or pandas' default
+            day_first = pd.to_datetime(df[c], format="%d/%m/%Y", errors="coerce")
+            default = pd.to_datetime(df[c], errors="coerce")
+            df[c] = day_first if day_first.notna().sum() >= default.notna().sum() else default
     return df
 
 

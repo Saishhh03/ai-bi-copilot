@@ -5,7 +5,7 @@ from src.data_loader import load_and_clean, build_schema
 from src.engine import run_query
 
 df = load_and_clean("data/sample_sales.csv")
-con = duckdb.connect()
+con = duckdb.connect(config={"enable_external_access": False})
 con.register("data", df)
 schema, cols = build_schema(df), df.columns.tolist()
 
