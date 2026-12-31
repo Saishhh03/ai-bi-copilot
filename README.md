@@ -151,7 +151,7 @@ ai-bi-copilot/
 
 ## 6. How it works
 
-1. **Upload and clean.** `data_loader.py` reads the file, converts column names to `snake_case` (for example `Order Date` becomes `order_date`), drops duplicate rows, and converts columns with `date` as a word in the name (such as `order_date`) to datetime. It reads them as DD/MM/YYYY or in pandas' default format, whichever parses more values.
+1. **Upload and clean.** `data_loader.py` reads the file, converts column names to `snake_case` (for example `Order Date` becomes `order_date`), drops duplicate rows, and converts columns with `date` as a word in the name (such as `order_date`) to datetime. It reads them as DD/MM/YYYY, DD-MM-YYYY or in pandas' default format, whichever parses the most values.
 2. **Register in DuckDB.** The DataFrame is exposed to DuckDB as a table called `data`.
 3. **Build the schema.** For every column, the app records its name, type and up to three example values. Example values matter: they tell the model that `region` contains `West` and not `W`.
 4. **Generate SQL.** `llm.py` sends the schema, rules and question to Gemini and requests a JSON response of the form `{"sql": "...", "explanation": "..."}` at temperature 0 for consistent output. If the question cannot be answered from the available columns, the model returns `null` with a reason, which is shown to the user instead of a guessed answer.
@@ -173,7 +173,7 @@ ai-bi-copilot/
 
 ## 7. Safety and validation
 
-AI-generated SQL is treated as untrusted input. Before any query runs, `validate_sql` enforces:
+AI-generated SQL is treated as untrusted input. Before any query runs, `validate_sql` enforces the rules below. Keyword checks ignore text inside quotes and comments, and DuckDB's parser confirms the query is a single `SELECT`.
 
 | Rule | Purpose |
 |---|---|
@@ -286,7 +286,7 @@ The app is deployed on **Streamlit Community Cloud**:
 ## 11. Limitations
 
 - **Single table only.** Joins across multiple uploaded files are not supported yet.
-- **Ambiguous questions.** Terms like "best" or "recent" depend on business definitions the model may not know. A glossary in the prompt reduces, but does not remove, this.
+- **Ambiguous questions.** Terms like "best" or "recent" depend on business definitions the model may not know.
 - **Accuracy is not 100%.** The model can pick a wrong column or aggregation. That is why the SQL is always displayed and why the benchmark exists.
 - **Regex-based validation.** The keyword rules are intentionally strict and may occasionally block a harmless query, for example one that uses a blocked word as a column alias. A full SQL parser would be more precise.
 - **Rate limits.** The free Gemini tier limits requests per minute and per day, so heavy use may produce temporary errors.

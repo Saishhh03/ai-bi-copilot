@@ -21,10 +21,12 @@ def load_and_clean(file):
     for c in df.columns:
         # match "date" as a whole word, so candidate_name or updated_by are left alone
         if re.search(r"(^|_)date($|_)", c):
-            # keep whichever reading parses more values: DD/MM/YYYY or pandas' default
-            day_first = pd.to_datetime(df[c], format="%d/%m/%Y", errors="coerce")
-            default = pd.to_datetime(df[c], errors="coerce")
-            df[c] = day_first if day_first.notna().sum() >= default.notna().sum() else default
+            # try day-first with slashes and dashes, then pandas' default,
+            # and keep whichever parses the most values (ties go to day-first)
+            readings = [pd.to_datetime(df[c], format=f, errors="coerce")
+                        for f in ("%d/%m/%Y", "%d-%m-%Y")]
+            readings.append(pd.to_datetime(df[c], errors="coerce"))
+            df[c] = max(readings, key=lambda r: r.notna().sum())
     return df
 
 
