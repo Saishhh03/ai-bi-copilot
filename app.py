@@ -14,6 +14,13 @@ st.caption("Upload a dataset, ask questions in plain English, get SQL, charts an
 file = st.sidebar.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
 use_sample = st.sidebar.checkbox("Use sample data (Superstore)")
 
+# Clear the old answer when the dataset changes
+source = (file.name, file.size) if file else ("sample" if use_sample else None)
+if source != st.session_state.get("source"):
+    st.session_state["source"] = source
+    st.session_state.pop("last", None)
+    st.session_state.pop("last_q", None)
+
 df = None
 if file:
     df = load_and_clean(file)

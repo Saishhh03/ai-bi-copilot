@@ -12,6 +12,7 @@ Columns:
 
 Rules:
 - Use ONLY the columns listed. Never invent columns.
+- The data has one row per order line. When counting orders, use COUNT(DISTINCT order_id) in both numerator and denominator.
 - Write ONE SELECT statement. Never modify data.
 - Use clear aliases. Round money and percentages to 2 decimals.
 - If the question cannot be answered with this data, return {{"sql": null, "reason": "why"}}.

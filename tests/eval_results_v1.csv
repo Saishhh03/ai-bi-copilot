@@ -1,0 +1,26 @@
+question,status,correct,sql_or_error
+What is the total sales?,ran,True,"SELECT ROUND(SUM(sales), 2) AS total_sales FROM data LIMIT 1000"
+How many rows (order lines) are in the dataset?,ran,True,SELECT COUNT(*) AS row_count FROM data LIMIT 1000
+How many unique orders are there?,ran,True,SELECT COUNT(DISTINCT order_id) AS unique_orders_count FROM data LIMIT 1000
+How many unique customers are there?,ran,True,SELECT COUNT(DISTINCT customer_id) AS unique_customers FROM data LIMIT 1000
+How many unique products are there?,ran,True,SELECT COUNT(DISTINCT product_id) AS unique_products_count FROM data LIMIT 1000
+What are the total sales by region?,ran,True,"SELECT region, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY region ORDER BY total_sales DESC LIMIT 1000"
+What are the total sales by category?,ran,True,"SELECT category, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY category ORDER BY total_sales DESC LIMIT 1000"
+How many orders does each customer segment have?,ran,True,"SELECT segment, COUNT(DISTINCT order_id) AS order_count FROM data GROUP BY segment ORDER BY order_count DESC LIMIT 1000"
+What are the top 5 products by total sales?,ran,False,"SELECT product_id, product_name, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY product_id, product_name ORDER BY total_sales DESC LIMIT 5"
+Who are the top 10 customers by total sales?,ran,False,"SELECT customer_id, customer_name, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY customer_id, customer_name ORDER BY total_sales DESC LIMIT 10"
+What are the total sales by year?,ran,True,"SELECT EXTRACT(YEAR FROM order_date) AS order_year, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY order_year ORDER BY order_year LIMIT 1000"
+What are the monthly sales for the year 2017?,ran,False,"SELECT STRFTIME(order_date, '%Y-%m') AS month, ROUND(SUM(sales), 2) AS total_sales FROM data WHERE EXTRACT(YEAR FROM order_date) = 2017 GROUP BY 1 ORDER BY 1 LIMIT 1000"
+What percentage of total sales does each category contribute?,ran,True,"SELECT category, ROUND(SUM(sales) * 100.0 / (SELECT SUM(sales) FROM data), 2) AS sales_percentage FROM data GROUP BY category ORDER BY sales_percentage DESC LIMIT 1000"
+What is the average order value?,ran,True,"SELECT ROUND(SUM(sales) / COUNT(DISTINCT order_id), 2) AS average_order_value FROM data LIMIT 1000"
+What are the total sales by ship mode?,ran,True,"SELECT ship_mode, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY ship_mode ORDER BY total_sales DESC LIMIT 1000"
+Which 5 states have the lowest total sales?,ran,True,"SELECT state, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY state ORDER BY total_sales ASC LIMIT 5"
+Which sub-categories have above-average total sales?,ran,True,"WITH sub_cat_sales AS (SELECT sub_category, SUM(sales) AS total_sales FROM data GROUP BY sub_category), avg_sales AS (SELECT AVG(total_sales) AS avg_total FROM sub_cat_sales) SELECT sc.sub_category, ROUND(sc.total_sales, 2) AS total_sales FROM sub_cat_sales sc, avg_sales a WHERE sc.total_sales > a.avg_total ORDER BY total_sales DESC LIMIT 1000"
+Which city has the highest total sales?,ran,True,"SELECT city, ROUND(SUM(sales), 2) AS total_sales FROM data GROUP BY city ORDER BY total_sales DESC LIMIT 1"
+What percentage of total sales comes from each region?,ran,True,"SELECT region, ROUND(SUM(sales) * 100.0 / SUM(SUM(sales)) OVER (), 2) AS percentage_of_total_sales FROM data GROUP BY region ORDER BY percentage_of_total_sales DESC LIMIT 1000"
+What is the year-over-year sales growth percentage?,ran,False,"WITH yearly_sales AS (SELECT EXTRACT(YEAR FROM order_date) AS yr, SUM(sales) AS total_sales FROM data GROUP BY 1), lagged_sales AS (SELECT yr, total_sales, LAG(total_sales) OVER (ORDER BY yr) AS prev_sales FROM yearly_sales) SELECT yr, ROUND(total_sales, 2) AS total_sales, ROUND(prev_sales, 2) AS prev_sales, ROUND(((total_sales - prev_sales) / prev_sales) * 100, 2) AS yoy_growth_percentage FROM lagged_sales ORDER BY yr LIMIT 1000"
+What is the best-selling product by total sales in each category?,ran,False,"WITH ranked_products AS (SELECT category, product_name, SUM(sales) AS total_sales, ROW_NUMBER() OVER (PARTITION BY category ORDER BY SUM(sales) DESC) as rn FROM data GROUP BY category, product_name) SELECT category, product_name, ROUND(total_sales, 2) AS total_sales FROM ranked_products WHERE rn = 1 LIMIT 1000"
+How many customers placed more than 5 orders?,ran,True,SELECT COUNT(*) AS customer_count FROM (SELECT customer_id FROM data GROUP BY customer_id HAVING COUNT(DISTINCT order_id) > 5) t LIMIT 1000
+What is the average sales value per order line for each ship mode?,ran,False,"SELECT ship_mode, ROUND(AVG(sales), 2) AS avg_sales_per_order_line FROM data GROUP BY ship_mode LIMIT 1000"
+What percentage of orders use Standard Class shipping?,ran,False,"SELECT ROUND(100.0 * SUM(CASE WHEN ship_mode = 'Standard Class' THEN 1 ELSE 0 END) / COUNT(DISTINCT order_id), 2) AS standard_class_percentage FROM data LIMIT 1000"
+What is the average number of days to ship an order?,ran,True,"SELECT ROUND(AVG(EXTRACT(EPOCH FROM (ship_date - order_date)) / 86400.0), 2) AS avg_shipping_days FROM data LIMIT 1000"

@@ -42,7 +42,7 @@ This project lets a non-technical user upload a CSV or Excel file and ask questi
 | Feature | Description |
 |---|---|
 | File upload | CSV and Excel (`.csv`, `.xlsx`), plus a built-in sample dataset |
-| Automatic cleaning | Standardises column names to `snake_case`, removes duplicate rows, parses date columns |
+| Automatic cleaning | Standardises column names to `snake_case`, removes duplicate rows, parses date columns (including DD/MM/YYYY) |
 | Data profile | Row/column counts, data types, null percentages, unique-value counts, data preview |
 | Natural language to SQL | Gemini generates a DuckDB SQL query from the question, using the dataset schema |
 | SQL transparency | The generated SQL and a one-line explanation are displayed for every answer |
@@ -52,7 +52,7 @@ This project lets a non-technical user upload a CSV or Excel file and ask questi
 | AI insights | Headline answer, key observations with numbers, and a suggested follow-up question |
 | Query history | Recent questions shown in the sidebar |
 | Export | Download any result as CSV |
-| Evaluation harness | 25-question benchmark with hand-written reference SQL and automatic scoring |
+| Evaluation harness | 25-question benchmark with hand-written reference SQL, scored on strict match and value match |
 
 ### Screenshots
 
@@ -60,11 +60,13 @@ This project lets a non-technical user upload a CSV or Excel file and ask questi
 
 ![Data profile tab](docs/images/data-profile.png)
 
-**Example 1: [Which region had the highest sales?].**
+![Data preview](docs/images/data-profile-preview.png)
+
+**Example 1: Which region had the highest sales?**
 
 ![Example 1](docs/images/example1-overview.png)
 
-**Example 2: [What are the top three products sold by volume?].** The app shows the generated SQL, the result table, an automatic chart and a written insight.
+**Example 2: What are the top three products sold by volume?** The app shows the generated SQL, the result table, an automatic chart and a written insight.
 
 ![Example 2: overview](docs/images/example2-overview.png)
 
@@ -149,7 +151,7 @@ ai-bi-copilot/
 
 ## 6. How it works
 
-1. **Upload and clean.** `data_loader.py` reads the file, converts column names to `snake_case` (for example `Order Date` becomes `order_date`), drops duplicate rows, and converts columns containing "date" to datetime.
+1. **Upload and clean.** `data_loader.py` reads the file, converts column names to `snake_case` (for example `Order Date` becomes `order_date`), drops duplicate rows, and converts columns with `date` as a word in the name (such as `order_date`) to datetime. It reads them as DD/MM/YYYY or in pandas' default format, whichever parses more values.
 2. **Register in DuckDB.** The DataFrame is exposed to DuckDB as a table called `data`.
 3. **Build the schema.** For every column, the app records its name, type and up to three example values. Example values matter: they tell the model that `region` contains `West` and not `W`.
 4. **Generate SQL.** `llm.py` sends the schema, rules and question to Gemini and requests a JSON response of the form `{"sql": "...", "explanation": "..."}` at temperature 0 for consistent output. If the question cannot be answered from the available columns, the model returns `null` with a reason, which is shown to the user instead of a guessed answer.
@@ -160,7 +162,7 @@ ai-bi-copilot/
    | Result shape | Output |
    |---|---|
    | One row, one value | Metric card |
-   | Date column + number | Line chart |
+   | Date, year or month column + number | Line chart |
    | Category + number | Bar chart |
    | Two numeric columns | Scatter plot |
    | Anything else | Table only |
@@ -179,10 +181,11 @@ AI-generated SQL is treated as untrusted input. Before any query runs, `validate
 | Must start with `SELECT` or `WITH` | Read-only queries only |
 | Blocked keywords: `insert`, `update`, `delete`, `drop`, `alter`, `create`, `attach`, `copy`, `pragma`, `export`, `install`, `load`, `truncate` | Prevents data changes and system commands |
 | Blocks `read_*` functions and `glob` | Prevents reading files from the server |
-| Must read from the table `data` | Restricts access to the uploaded dataset |
+| Must read from the table `data` | Requires queries to use the uploaded dataset |
 | Adds `LIMIT 1000` if no limit is present | Prevents huge result sets |
 
 Other protections:
+- DuckDB runs with `enable_external_access` set to `False`, so generated SQL cannot read files or reach the network, even if it passes the keyword rules.
 - The model is told to use **only listed columns** and to return `null` when a question cannot be answered, so unanswerable questions produce an explanation rather than made-up results.
 - The API key is stored in Streamlit secrets and never appears in the repository (`.streamlit/secrets.toml` is in `.gitignore`).
 - DuckDB runs in memory against a copy of the uploaded data, so the original file is never modified.
@@ -199,31 +202,30 @@ To measure reliability instead of assuming it, the project includes a benchmark 
 | Medium | Top N, date extraction, ratios, `HAVING` |
 | Hard | Window functions, CTEs, subqueries, `CASE WHEN`, date arithmetic |
 
-**Method** (`python evaluate.py`): for each question, the app generates SQL, executes it, then runs the reference SQL and compares the two result tables after rounding to 2 decimals. Two metrics are reported:
+**Method** (`python evaluate.py`): for each question, the app generates SQL, executes it, then runs the reference SQL and compares the two result tables after rounding to 2 decimals. Three metrics are reported:
 
 - **Execution success:** the generated query ran without error.
-- **Result accuracy:** the generated query returned the same values as the reference query.
+- **Strict accuracy:** identical values, row order and column order.
+- **Value match:** the reference values are present, allowing extra columns, any row order and different month formats. It does not check ranking order.
 
 ### Results
 
-| Version | Questions | Execution success | Result accuracy | What changed |
-|---|---|---|---|---|
-| v1 | 25 | **__%** | **__%** | Basic prompt with schema and rules |
-| v2 | 25 | **__%** | **__%** | Added business glossary and few-shot examples |
+| Run | Execution success | Strict accuracy | Correct values |
+|---|---|---|---|
+| v1: original prompt | 100% (25/25) | 72% (18/25) | 24/25 (manual review) |
+| v2: added order-counting rule | 100% (25/25) | 80% (20/25) | 25/25 (automated value match) |
 
-> Fill in the blanks after running `python evaluate.py`. Results are saved to `tests/eval_results.csv`.
+The latest run is saved to `tests/eval_results.csv`.
 
 ### Failure analysis
 
-| Failure type | Count | Example | Fix applied |
-|---|---|---|---|
-| Wrong aggregation | __ | | |
-| Wrong date logic | __ | | |
-| Wrong column | __ | | |
-| Ambiguous question | __ | | |
-| Different sort order or extra column (strict comparison) | __ | | |
+v1 had one wrong answer: the share of Standard Class orders divided order lines by unique orders and returned 119.04% (correct: 59.83%). A prompt rule about counting orders fixed it.
 
-**Note on scoring:** the comparison is deliberately strict. It checks exact values, row order and column order, so a correct answer sorted differently is counted as a miss. Failures were reviewed manually before drawing conclusions.
+The remaining strict misses in v2 were presentation differences: extra columns (4) and month format (1).
+
+These are single runs on 25 questions, and model output varies between runs. The rule was added after seeing a benchmark failure, so this is not an independent test.
+
+**A lesson on data checks:** an early version read DD/MM/YYYY dates as month first. The benchmark did not catch it, because the reference SQL ran on the same wrongly parsed data.
 
 ---
 
@@ -233,7 +235,7 @@ To measure reliability instead of assuming it, the project includes a benchmark 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/ai-bi-copilot.git
+git clone https://github.com/Saishhh03/ai-bi-copilot.git
 cd ai-bi-copilot
 
 # 2. Create and activate a virtual environment
